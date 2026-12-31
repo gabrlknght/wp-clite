@@ -5,6 +5,23 @@
 
 ---
 
+## [2026-12-30] fix | dependency audit: checksum false-pass, arg-parse hang, header parser, python3 gap
+
+Full maintenance pass (dependency check + shellcheck 0.12 review + functional tests against the live WordPress.org APIs). All three endpoints verified healthy (plugin info 1.0, theme info 1.2, core checksums 1.0 — all HTTP 200); download URL shapes verified. Four script bugs found and fixed on `fix/maintenance-audit` (v2.2.0 → v2.2.1):
+
+| Bug | Location | Fix |
+|-----|----------|-----|
+| `--verify-checksums` always reported success: the python3 program was passed via heredoc (`python3 - <<'PYEOF'`) while the checksums JSON was piped in — the heredoc redirect overrides the pipe, so `json.load(sys.stdin)` hit EOF, Python crashed, and the empty result fell through to the "✅ verified" branch (shellcheck SC2259) | `verify_wp_checksums()` | Program moved to `python3 -c '...'` so the pipe stays on stdin; crashes can no longer masquerade as a clean verification |
+| `--wp-path`, `--wp-version`, `--php-version` with no value hung the script forever: `shift 2` fails when `$#` is 1 and the arg loop never terminates | argument parsing | Each flag now errors out with a clear message when its value is missing or looks like another flag |
+| Plugins whose header block omits the `* ` docblock prefix (e.g. the real hello-dolly 1.7.2 package, which uses a plain `/* ... */` header) were silently skipped — `get_plugin_version()` required `\*Version:` | `get_plugin_version()` | `\*` made optional in the grep pattern; both header styles now parse |
+| `--changelog` silently produced nothing without python3, but the dependency check only flagged python3 for `--verify-checksums` | `check_dependencies()`, README requirements | python3 now warned as optional-dep when `--changelog` is set; README updated |
+
+Also: backups now use `cp -a` instead of `cp -r` (preserves symlinks/permissions/timestamps for faithful rollback; shellcheck SC2336). Remaining shellcheck notes (SC2016 single-quote in printf format, SC2015 `A && B || C` with always-succeeding assignments) reviewed and intentionally left as-is.
+
+Wiki pages updated: `entities/wp-clite.sh.md` (dependency table, checksum section, backup section, patterns), `sources/apis.md` (python3 invocation note).
+
+---
+
 ## [2026-08-20] fix | single-file plugin slug + curl dependency gap
 
 Bug-hunt pass over `wp-clite.sh` found and fixed two issues:

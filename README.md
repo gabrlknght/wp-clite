@@ -15,7 +15,7 @@ Originally conceived as a lightweight drop-in for environments where WP-CLI inst
 | `bash` 4+ | ✅ Yes | Shipped with every modern Linux/macOS |
 | `curl` | ✅ Yes | For all API queries and downloads |
 | `unzip` | ✅ Yes | For extracting plugin/theme archives |
-| `python3` | Optional | Only needed for `--verify-checksums` |
+| `python3` | Optional | Needed for `--verify-checksums` (required) and `--changelog` (silently empty without it) |
 | `git` | Optional | Only needed for automatic git commits |
 | `php` CLI | Optional | Used to auto-detect your PHP version for compatibility checks; can be overridden with `--php-version` |
 
@@ -81,7 +81,7 @@ bash wp-clite.sh [options]
 On startup, the script:
 
 - Reads `wp-includes/version.php` to determine the installed WordPress version.
-- Calls `php -r "echo PHP_VERSION;"` to detect the active PHP version.
+- Calls the `php` CLI to detect the active PHP version (major.minor.release).
 - Resolves plugin and theme directories from the WordPress root, supporting both the standard `wp-content/plugins` layout and a legacy flat layout.
 
 Both detected values can be overridden with `--wp-version` and `--php-version`.

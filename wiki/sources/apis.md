@@ -43,7 +43,7 @@ requires=$(echo "$response"  | grep -o '"requires":"[^"]*"'    | head -1 | cut -
 req_php=$(echo "$response"   | grep -o '"requires_php":"[^"]*"'| head -1 | cut -d'"' -f4)
 ```
 
-The checksums endpoint is the only one that uses `python3` (via inline heredoc) because it needs to iterate thousands of entries — `grep`/`cut` is not viable for that scale.
+The checksums endpoint is the only one that uses `python3` (via inline `python3 -c`, response piped on stdin) because it needs to iterate thousands of entries — `grep`/`cut` is not viable for that scale.
 
 ## Error Handling
 
