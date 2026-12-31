@@ -2,7 +2,7 @@
 
 # -----------------------------------------------------------------------------
 # WP-CLite — WP-CLI "Lite" Edition
-# Version: 2.2.0
+# Version: 2.2.1
 #
 # Manages WordPress plugin and theme updates without requiring WP-CLI or
 # direct database access. Uses the WordPress.org REST API for version and
@@ -115,6 +115,8 @@ check_dependencies() {
 
     if [ "$VERIFY_CHECKSUMS" -eq 1 ] && ! command -v python3 >/dev/null 2>&1; then
         missing_critical+=("python3   — needed for --verify-checksums (JSON parsing and MD5 hashing)")
+    elif [ "$SHOW_CHANGELOG" -eq 1 ] && ! command -v python3 >/dev/null 2>&1; then
+        missing_optional+=("python3   — not found; --changelog output will be empty (required for --verify-checksums)")
     fi
 
     if [ "$NO_GIT" -eq 0 ] && ! command -v git >/dev/null 2>&1; then
@@ -172,9 +174,15 @@ while [[ $# -gt 0 ]]; do
         --skip-update-check) SKIP_UPDATE_CHECK=1; shift ;;
         --verify-checksums)  VERIFY_CHECKSUMS=1; shift ;;
         --maintenance-mode)  MAINTENANCE_MODE=1; shift ;;
-        --wp-path)           WP_PATH="${2:-.}"; shift 2 ;;
-        --wp-version)        WP_VERSION_OVERRIDE="$2"; shift 2 ;;
-        --php-version)       PHP_VERSION_OVERRIDE="$2"; shift 2 ;;
+        --wp-path)
+            [[ -z "${2:-}" || "${2:-}" == --* ]] && { echo "Error: --wp-path requires a value." >&2; exit 1; }
+            WP_PATH="$2"; shift 2 ;;
+        --wp-version)
+            [[ -z "${2:-}" || "${2:-}" == --* ]] && { echo "Error: --wp-version requires a value." >&2; exit 1; }
+            WP_VERSION_OVERRIDE="$2"; shift 2 ;;
+        --php-version)
+            [[ -z "${2:-}" || "${2:-}" == --* ]] && { echo "Error: --php-version requires a value." >&2; exit 1; }
+            PHP_VERSION_OVERRIDE="$2"; shift 2 ;;
         --help|-h)           SHOW_HELP=1; shift ;;
         *)                   shift ;;
     esac
@@ -298,7 +306,7 @@ create_backup() {
     timestamp=$(date +%Y%m%d-%H%M%S)
     backup_path="${BACKUP_DIR}/${type}-${slug}-${timestamp}"
     mkdir -p "$BACKUP_DIR"
-    cp -r "$source_dir" "$backup_path"
+    cp -a "$source_dir" "$backup_path"
     echo "💾 Backup created: $backup_path"
 }
 
@@ -400,7 +408,9 @@ query_wp_api() {
 
 # ---- Header Parsers ---------------------------------------------------------
 get_plugin_name()    { grep -i "Plugin Name:"                    "$1" 2>/dev/null | head -1 | sed 's/.*Plugin Name:[[:space:]]*//' | sed 's/[[:space:]]*$//'; }
-get_plugin_version() { grep -i "^[[:space:]]*\*[[:space:]]*Version:" "$1" 2>/dev/null | head -1 | sed 's/.*Version:[[:space:]]*//'    | sed 's/[[:space:]]*$//'; }
+# The '*' prefix is optional: WordPress accepts both docblock styles, and real
+# packages (e.g. hello-dolly) use a plain /* ... */ header without asterisks.
+get_plugin_version() { grep -i "^[[:space:]]*\*\?[[:space:]]*Version:" "$1" 2>/dev/null | head -1 | sed 's/.*Version:[[:space:]]*//'    | sed 's/[[:space:]]*$//'; }
 get_plugin_slug() {
     local file="$1" dir
     dir=$(dirname "$file")
@@ -505,8 +515,10 @@ verify_wp_checksums() {
         return 1
     fi
 
+    # NOTE: the response must reach python via the pipe (stdin). A heredoc here
+    # would override the pipe and json.load() would read an empty stream.
     local result
-    result=$(printf '%s' "$response" | WP_ROOT="$WP_PATH" python3 - <<'PYEOF'
+    result=$(printf '%s' "$response" | WP_ROOT="$WP_PATH" python3 -c '
 import sys, json, hashlib, os
 wp_root = os.environ["WP_ROOT"]
 data = json.load(sys.stdin)
@@ -525,8 +537,7 @@ if not failures:
 else:
     for f in failures:
         print("MISMATCH: " + f)
-PYEOF
-)
+')
 
     if echo "$result" | grep -q "^MISMATCH:"; then
         echo "⚠️  WP core checksum mismatches detected:"
